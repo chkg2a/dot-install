@@ -1,5 +1,5 @@
 base-devel git curl python unzip zip rsync
-xorg-server xorg-xinit xorg-xauth xorg-xset xorg-xsetroot xorg-setxkbmap xorg-xrandr dbus xcape xss-lock
+xf86-input-libinput xorg-server xorg-xinit xorg-xauth xorg-xset xorg-xsetroot xorg-setxkbmap xorg-xrandr dbus xcape xss-lock
 libx11 libxft libxinerama libxrender libxcb imlib2
 dmenu kitty wezterm nautilus keepassxc feh redshift maim slop xclip jq
 networkmanager brightnessctl playerctl pipewire pipewire-alsa pipewire-pulse wireplumber

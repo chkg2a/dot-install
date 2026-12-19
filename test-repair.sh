@@ -75,7 +75,7 @@ for cmd in git sleep systemctl i3lock nvim; do
     /usr/bin/ln -s "$work/bin/$cmd" "$PATH/$cmd"
 done
 /usr/bin/ln -sf /usr/bin/bash "$PATH/bash"
-for cmd in mkdir cp touch dirname tr flock mktemp cat mv test make cc as ld zsh sh getent id cut rm grep; do
+for cmd in cmp mkdir cp touch dirname tr flock mktemp cat mv test make cc as ld zsh sh getent id cut rm grep; do
     /usr/bin/ln -s "/usr/bin/$cmd" "$PATH/$cmd"
 done
 cat > "$PATH/sudo" <<'MOCK'
@@ -104,4 +104,9 @@ grep -q '^sudo -n pacman -Syu --needed --noconfirm .*syncthing' "$calls"
 grep -q '^sudo -n pacman -S --needed --noconfirm 7zip' "$calls"
 grep -q '^makepkg -si --noconfirm --config ' "$calls"
 grep -q '^yay -S --needed --noconfirm .*--sudoflags=-n .*brave-bin' "$calls"
+grep -q '^sudo -n pacman .*xf86-input-libinput' "$calls"
+target=/etc/X11/xorg.conf.d/90-dot-install-touchpad.conf
+if ! cmp -s xorg/90-dot-install-touchpad.conf "$target"; then
+    grep -q "^sudo -n install -DTm644 --backup=numbered .* $target$" "$calls"
+fi
 echo 'Unattended checks passed.'

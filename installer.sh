@@ -49,6 +49,7 @@ if $preview; then
     printf '\nFallback if no locker is installed\ni3lock\n'
     printf '\nGit downloads and desktop components\ndotfiles (dwm-small, dwm-bar, scripts and configs)\nOh My Zsh\n'
     printf '%s\n' "${plugins[@]}"
+    echo 'Xorg touchpad settings (tap-to-click, natural scrolling, disable while typing)'
     echo 'Neovim Lazy plugins, Mason language servers and Tree-sitter parsers'
     echo 'Pacman also upgrades the system. Dependencies and upgrades depend on the machine.'
     exit 0
@@ -162,6 +163,11 @@ if ! command -v i3lock >/dev/null; then repo_install -S --needed "${confirm[@]}"
 if $full; then install_extra repo_install "${extras[@]}"; fi
 /usr/bin/python "$here/link.py" --refresh "$stage"
 "${priv[@]}" install -DTm755 "$stage/build/dwm" /usr/local/bin/dwm
+touchpad=90-dot-install-touchpad.conf
+target="/etc/X11/xorg.conf.d/$touchpad"
+if ! cmp -s "$here/xorg/$touchpad" "$target"; then
+    "${priv[@]}" install -DTm644 --backup=numbered "$here/xorg/$touchpad" "$target"
+fi
 flock -u 9
 "${priv[@]}" systemctl enable NetworkManager.service
 systemctl --user enable mpd.service || failed+=(mpd.service)
