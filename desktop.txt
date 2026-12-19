@@ -8,3 +8,4 @@ ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji ttf-dejavu
 mpd rmpc cava ibus
 adwaita-icon-theme adwaita-fonts imagemagick libnotify xdotool
 ffmpeg ghostscript img2pdf tesseract tesseract-data-eng rofi ttf-firacode-nerd sxhkd picom
+syncthing
