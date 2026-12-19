@@ -1,0 +1,10 @@
+base-devel git curl python unzip zip rsync
+xorg-server xorg-xinit xorg-xauth xorg-xset xorg-xsetroot xorg-setxkbmap xorg-xrandr dbus xcape xss-lock
+libx11 libxft libxinerama libxrender libxcb imlib2
+dmenu kitty wezterm nautilus keepassxc feh redshift maim slop xclip jq
+networkmanager brightnessctl playerctl pipewire pipewire-alsa pipewire-pulse wireplumber
+zsh zoxide bat lsd fzf pyenv btop neovim ripgrep fd nodejs npm
+ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji ttf-dejavu
+mpd rmpc cava ibus
+adwaita-icon-theme adwaita-fonts imagemagick libnotify xdotool
+ffmpeg ghostscript img2pdf tesseract tesseract-data-eng rofi ttf-firacode-nerd sxhkd picom
