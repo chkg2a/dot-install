@@ -67,3 +67,41 @@ cmp "$HOME/.zshrc" "$FIXTURES/dotfiles/.zshrc"
 grep -qx true "$HOME/.oh-my-zsh/custom/plugins/zsh-bat/zsh-bat.plugin.zsh"
 grep -qx untouched "$HOME/.config/kitty/unrelated"
 echo 'Repair checks passed.'
+
+# Simulate a fresh machine with no AUR helper. Expose only the tools used here.
+mkdir "$work/auto"
+export PATH="$work/auto"
+for cmd in git sleep systemctl i3lock nvim; do
+    /usr/bin/ln -s "$work/bin/$cmd" "$PATH/$cmd"
+done
+/usr/bin/ln -sf /usr/bin/bash "$PATH/bash"
+for cmd in mkdir cp touch dirname tr flock mktemp cat mv test make cc as ld zsh sh getent id cut rm grep; do
+    /usr/bin/ln -s "/usr/bin/$cmd" "$PATH/$cmd"
+done
+cat > "$PATH/sudo" <<'MOCK'
+#!/bin/bash
+echo "sudo $*" >> "$FIXTURES/calls"
+[[ $1 == -v || $1 == -n ]] || exit 1
+MOCK
+cat > "$PATH/makepkg" <<'MOCK'
+#!/bin/bash
+set -eu
+echo "makepkg $*" >> "$FIXTURES/calls"
+grep -qx 'PACMAN_AUTH=(sudo -n)' "$4"
+cat > "$PATH/yay" <<'YAY'
+#!/bin/bash
+echo "yay $*" >> "$FIXTURES/calls"
+YAY
+/usr/bin/chmod +x "$PATH/yay"
+MOCK
+/usr/bin/chmod +x "$PATH/sudo" "$PATH/makepkg"
+bash installer.sh --yes --list > "$work/list"
+test ! -e "$FIXTURES/calls"
+bash installer.sh --yes > "$work/auto.log"
+calls="$FIXTURES/calls"
+test "$(grep -cx 'sudo -v' "$calls")" = 1
+grep -q '^sudo -n pacman -Syu --needed --noconfirm .*syncthing' "$calls"
+grep -q '^sudo -n pacman -S --needed --noconfirm 7zip' "$calls"
+grep -q '^makepkg -si --noconfirm --config ' "$calls"
+grep -q '^yay -S --needed --noconfirm .*--sudoflags=-n .*brave-bin' "$calls"
+echo 'Unattended checks passed.'

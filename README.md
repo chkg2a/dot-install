@@ -16,6 +16,18 @@ bash ~/dot-install/installer.sh --list
 bash ~/dot-install/installer.sh
 ```
 
+## Unattended installation
+
+With Git, curl and sudo installed, run this from a regular user terminal.
+
+```bash
+script=$(curl -fsSL --retry 3 https://raw.githubusercontent.com/chkg2a/dot-install/master/bootstrap.sh) && bash -c "$script" bootstrap --yes
+```
+
+From a checkout, use `bash ~/dot-install/installer.sh --yes`. Combine with `--desktop` for the smaller selection. The default without `--yes` keeps interactive package prompts. Use `--list` first to check package selection without authenticating.
+
+This mode validates sudo once and refreshes its normal cached timestamp during installation. It does not store the password or change sudo policy. If credential caching is disabled or expires, privileged commands can fail. The installer uses a temporary makepkg configuration to reuse authentication, accepts package-manager defaults and skips yay's clean, diff and edit menus. This includes a system upgrade and runs third-party AUR build scripts without interactive review. Use only with sources you trust. Package conflicts, missing signing keys or individual build failures may still require attention.
+
 ## Repair behavior
 
 - Run the same command again to repair an existing installation. Each run fetches fresh copies of dotfiles, Oh My Zsh and the five managed plugins. Failed clones get up to three attempts. The installer checks Git integrity, validates the scripts and builds dwm before switching home files.

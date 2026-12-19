@@ -5,8 +5,10 @@ dots=${DOTFILES_DIR:-"$here/../dotfiles"}
 if [[ ! -d "$dots" && -z ${DOTFILES_DIR:-} ]]; then dots="$HOME/dotfiles"; fi
 full=true
 preview=false
+automatic=false
 for arg in "$@"; do
 case "$arg" in
+    --yes|-y) automatic=true ;;
     --list) preview=true ;;
     --desktop) full=false ;;
     --check)
@@ -30,7 +32,7 @@ case "$arg" in
         make -C "$HOME/build" clean all
         echo 'Desktop checks passed.'
         exit ;;
-    *) echo 'Usage: installer.sh [--desktop] [--list] | --check' >&2; exit 2 ;;
+    *) echo 'Usage: installer.sh [--desktop] [--yes] [--list] | --check' >&2; exit 2 ;;
 esac
 done
 mapfile -t core < <(tr ' ' '\n' < "$here/desktop.txt")
@@ -57,7 +59,54 @@ trap 'echo "Stopped at line $LINENO. Correct the error and rerun." >&2' ERR
 exec 9<"$HOME"
 flock -n 9 || { echo 'Another desktop installation is running.' >&2; exit 1; }
 stage=$(mktemp -d "$HOME/.dot-install-stage.XXXXXXXX")
-trap 'rm -rf -- "$stage"' EXIT
+keepalive=
+stop_refresh() {
+    if [[ -n $keepalive ]]; then
+        kill "$keepalive" 2>/dev/null || :
+        wait "$keepalive" 2>/dev/null || :
+        keepalive=
+    fi
+}
+cleanup() {
+    stop_refresh
+    rm -rf -- "$stage"
+}
+trap cleanup EXIT
+priv=(sudo)
+confirm=()
+yay_flags=()
+build_flags=()
+if $automatic; then
+    echo 'Unattended mode accepts package defaults and runs AUR builds without review.'
+    sudo -v
+    sudo -n -v || { echo 'This sudo policy does not cache authentication.' >&2; exit 1; }
+    # Refresh the timestamp only while the installer needs privilege.
+    (
+        while /usr/bin/sleep 30 && kill -0 "$$" 2>/dev/null; do
+            sudo -n -v || exit 1
+        done
+    ) 9<&- &
+    keepalive=$!
+    priv+=(-n)
+    confirm=(--noconfirm)
+    # makepkg otherwise uses sudo -k, forcing another password prompt.
+    cat > "$stage/makepkg.conf" <<'CONF'
+source /etc/makepkg.conf
+for fragment in /etc/makepkg.conf.d/*.conf; do
+    if [[ -f $fragment ]]; then source "$fragment"; fi
+done
+user_conf="${XDG_CONFIG_HOME:-$HOME/.config}/pacman/makepkg.conf"
+if [[ -r $user_conf ]]; then source "$user_conf"
+elif [[ -r $HOME/.makepkg.conf ]]; then source "$HOME/.makepkg.conf"
+fi
+PACMAN_AUTH=(sudo -n)
+CONF
+    build_flags=(--config "$stage/makepkg.conf")
+    yay_flags=(--answerclean None --answerdiff None --answeredit None
+               --noremovemake --sudoflags=-n --makepkgconf "$stage/makepkg.conf")
+    export GIT_TERMINAL_PROMPT=0
+    exec </dev/null
+fi
 clone() {
     local url=$1 dest=$2 attempt
     for attempt in 1 2 3; do
@@ -82,7 +131,7 @@ for plugin in "${plugins[@]}"; do
     clone "https://github.com/$plugin.git" "$stage/plugins/$name"
     test -s "$stage/plugins/$name/$name.plugin.zsh"
 done
-sudo pacman -Syu --needed "${core[@]}"
+"${priv[@]}" pacman -Syu --needed "${confirm[@]}" "${core[@]}"
 for file in "$stage"/dotfiles/{.zshrc,.zprofile,.config/zsh-configs/*.zsh}; do zsh -n "$file"; done
 sh -n "$stage/dotfiles/.xinitrc"
 /usr/bin/python "$here/link.py" --validate "$stage/dotfiles"
@@ -91,7 +140,7 @@ make -C "$stage/build" clean all
 failed=()
 if ! command -v yay >/dev/null; then
     build="$stage"
-    if ! (clone https://aur.archlinux.org/yay.git "$build/yay" && cd "$build/yay" && makepkg -si); then
+    if ! (clone https://aur.archlinux.org/yay.git "$build/yay" && cd "$build/yay" && makepkg -si "${confirm[@]}" "${build_flags[@]}"); then
         failed+=(yay)
     fi
 fi
@@ -99,24 +148,27 @@ install_extra() {
     local manager=$1 pkg
     if ! command -v "$manager" >/dev/null; then failed+=("${@:2}"); return; fi
     shift
-    if (($#)) && ! "$manager" -S --needed "$@"; then
+    local -a flags=("${confirm[@]}")
+    if [[ $manager == yay ]]; then flags+=("${yay_flags[@]}"); fi
+    if (($#)) && ! "$manager" -S --needed "${flags[@]}" "$@"; then
         for pkg in "$@"; do
-            pacman -Q "$pkg" &>/dev/null || "$manager" -S --needed "$pkg" || failed+=("$pkg")
+            pacman -Q "$pkg" &>/dev/null || "$manager" -S --needed "${flags[@]}" "$pkg" || failed+=("$pkg")
         done
     fi
 }
-repo_install() { sudo pacman "$@"; }
+repo_install() { "${priv[@]}" pacman "$@"; }
 install_extra yay "${aur[@]}"
-if ! command -v i3lock >/dev/null; then sudo pacman -S --needed i3lock; fi
+if ! command -v i3lock >/dev/null; then repo_install -S --needed "${confirm[@]}" i3lock; fi
 if $full; then install_extra repo_install "${extras[@]}"; fi
 /usr/bin/python "$here/link.py" --refresh "$stage"
-sudo install -DTm755 "$stage/build/dwm" /usr/local/bin/dwm
+"${priv[@]}" install -DTm755 "$stage/build/dwm" /usr/local/bin/dwm
 flock -u 9
-sudo systemctl enable NetworkManager.service
+"${priv[@]}" systemctl enable NetworkManager.service
 systemctl --user enable mpd.service || failed+=(mpd.service)
 if [[ $(getent passwd "$(id -un)" | cut -d: -f7) != /usr/bin/zsh ]]; then
-    sudo chsh -s /usr/bin/zsh "$(id -un)"
+    "${priv[@]}" chsh -s /usr/bin/zsh "$(id -un)"
 fi
+stop_refresh
 nvim --headless '+Lazy! restore' +qa || failed+=(neovim-plugins)
 echo 'Log in on tty1 after reboot to start dwm.'
 if ((${#failed[@]})); then
