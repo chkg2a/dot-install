@@ -1,14 +1,28 @@
 # Restore the Arch laptop
 
-Start with a bootable Arch Linux installation, working networking and graphics drivers, and a regular user with sudo. Keep both folders side by side in a permanent location because the configuration links point there.
+Start with a bootable Arch Linux installation, working networking and graphics drivers, and a regular user with sudo.
 
-Install Git first with `sudo pacman -S --needed git`. The installer downloads dotfiles from GitHub over HTTPS. Existing checkouts are reused so local changes are preserved.
+Install Git and curl first with `sudo pacman -S --needed git curl`. Run this from a regular user's shell for a fresh install or repair. The bootstrap downloads the current installer into a temporary directory, so an incomplete or outdated ~/dot-install cannot block installation.
+
+```bash
+script=$(curl -fsSL --retry 3 https://raw.githubusercontent.com/chkg2a/dot-install/master/bootstrap.sh) && bash -c "$script"
+```
+
+For a persistent installer checkout, use these commands on the first install.
 
 ```sh
 git clone --depth 1 https://github.com/chkg2a/dot-install.git ~/dot-install
 bash ~/dot-install/installer.sh --list
 bash ~/dot-install/installer.sh
 ```
+
+## Repair behavior
+
+- Run the same command again to repair an existing installation. Each run fetches fresh copies of dotfiles, Oh My Zsh and the five managed plugins. Failed clones get up to three attempts. The installer checks Git integrity, validates the scripts and builds dwm before switching home files.
+- The managed checkout locations are ~/dotfiles, ~/.oh-my-zsh and the five plugin directories. Matching clean checkouts stay in place. A stale, modified or damaged checkout is replaced as a whole. Any custom content inside the replaced checkout moves with it into a private ~/dotfiles-backup-* folder. Keep private settings outside these trees.
+- Conflicting files, directories and broken links at managed destinations move to that backup under numbered entries with their original relative paths. Unrelated application files stay in place. Review backups before deleting them, especially if you keep unpublished Git work or custom shell scripts.
+- Download failures leave the desktop files in place. The linker rolls back its changes on ordinary errors. Interrupted processes, package transactions, system changes and service changes are outside that rollback. Rerun after resolving the reported issue. The installer never forces pacman to overwrite files owned by other packages.
+- Run `bash test-repair.sh` from a checkout beside dotfiles for isolated offline tests with mocked system commands.
 
 ## Package selection
 

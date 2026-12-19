@@ -2,6 +2,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 dots=${DOTFILES_DIR:-"$here/../dotfiles"}
+if [[ ! -d "$dots" && -z ${DOTFILES_DIR:-} ]]; then dots="$HOME/dotfiles"; fi
 full=true
 preview=false
 for arg in "$@"; do
@@ -16,8 +17,8 @@ case "$arg" in
         trap 'rm -rf -- "$testhome"' EXIT
         export HOME=$testhome
         echo original > "$HOME/.zshrc"
-        for pass in 1 2; do python "$here/link.py" "$dots"; done
-        grep -qx original "$HOME"/dotfiles-backup-*/.zshrc
+        for pass in 1 2; do /usr/bin/python "$here/link.py" "$dots"; done
+        grep -qx original "$HOME"/dotfiles-backup-*/*/.zshrc
         test -x "$HOME/.local/share/dwm/autostart.sh"
         while read -r name; do
             test -x "$HOME/.local/bin/$name"
@@ -52,25 +53,45 @@ if $preview; then
 fi
 [[ $EUID != 0 && -f /etc/arch-release ]] || { echo 'Run as a regular Arch Linux user with sudo.' >&2; exit 1; }
 trap 'echo "Stopped at line $LINENO. Correct the error and rerun." >&2' ERR
+# Do not change live repositories until every download and the build succeed.
+exec 9<"$HOME"
+flock -n 9 || { echo 'Another desktop installation is running.' >&2; exit 1; }
+stage=$(mktemp -d "$HOME/.dot-install-stage.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
 clone() {
-    if [[ ! -e $2 ]]; then
-        git clone --depth 1 "$1" "$2"
-    fi
+    local url=$1 dest=$2 attempt
+    for attempt in 1 2 3; do
+        if git -c fetch.fsckObjects=true clone --depth 1 -- "$url" "$stage/attempt-$attempt-${dest##*/}" &&
+           git -C "$stage/attempt-$attempt-${dest##*/}" fsck --full; then
+            mv -T "$stage/attempt-$attempt-${dest##*/}" "$dest"
+            return 0
+        fi
+        echo "Download failed ($attempt/3): $url" >&2
+        sleep "$attempt"
+    done
+    return 1
 }
-sudo pacman -Syu --needed "${core[@]}"
-clone https://github.com/chkg2a/dotfiles.git "$dots"
-src="$dots/.local/share/clone/dwm-small"
-[[ -f $src/config.h ]] || { echo "Missing current dotfiles in $dots" >&2; exit 1; }
-clone https://github.com/ohmyzsh/ohmyzsh.git "$HOME/.oh-my-zsh"
+
+clone https://github.com/chkg2a/dotfiles.git "$stage/dotfiles"
+clone https://github.com/ohmyzsh/ohmyzsh.git "$stage/.oh-my-zsh"
+test -s "$stage/.oh-my-zsh/oh-my-zsh.sh"
+mkdir "$stage/plugins"
 for plugin in "${plugins[@]}"; do
     name=${plugin##*/}
     if [[ $name == zsh-you-should-use ]]; then name=you-should-use; fi
-    clone "https://github.com/$plugin.git" "$HOME/.oh-my-zsh/custom/plugins/$name"
+    clone "https://github.com/$plugin.git" "$stage/plugins/$name"
+    test -s "$stage/plugins/$name/$name.plugin.zsh"
 done
+sudo pacman -Syu --needed "${core[@]}"
+for file in "$stage"/dotfiles/{.zshrc,.zprofile,.config/zsh-configs/*.zsh}; do zsh -n "$file"; done
+sh -n "$stage/dotfiles/.xinitrc"
+/usr/bin/python "$here/link.py" --validate "$stage/dotfiles"
+cp -r "$stage/dotfiles/.local/share/clone/dwm-small" "$stage/build"
+make -C "$stage/build" clean all
 failed=()
 if ! command -v yay >/dev/null; then
-    build=$(mktemp -d)
-    if ! (git clone https://aur.archlinux.org/yay.git "$build/yay" && cd "$build/yay" && makepkg -si); then
+    build="$stage"
+    if ! (clone https://aur.archlinux.org/yay.git "$build/yay" && cd "$build/yay" && makepkg -si); then
         failed+=(yay)
     fi
 fi
@@ -88,9 +109,9 @@ repo_install() { sudo pacman "$@"; }
 install_extra yay "${aur[@]}"
 if ! command -v i3lock >/dev/null; then sudo pacman -S --needed i3lock; fi
 if $full; then install_extra repo_install "${extras[@]}"; fi
-make -C "$src" clean all
-sudo install -Dm755 "$src/dwm" /usr/local/bin/dwm
-python "$here/link.py" "$dots"
+/usr/bin/python "$here/link.py" --refresh "$stage"
+sudo install -DTm755 "$stage/build/dwm" /usr/local/bin/dwm
+flock -u 9
 sudo systemctl enable NetworkManager.service
 systemctl --user enable mpd.service || failed+=(mpd.service)
 if [[ $(getent passwd "$(id -un)" | cut -d: -f7) != /usr/bin/zsh ]]; then
